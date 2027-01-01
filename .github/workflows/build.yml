@@ -30,7 +30,7 @@ jobs:
           $inc = "C:\Program Files (x86)\Windows Kits\10\Include"
           Get-ChildItem $inc -Directory | ForEach-Object {
             $km = Join-Path $_.FullName "km"
-            Write-Host ("{0} km={1} wdf.h={2}" -f $_.Name, (Test-Path $km), (Test-Path (Join-Path $km "wdf.h")))
+            Write-Host ("{0} km={1} wdf.h={2}" -f $_.Name, (Test-Path $km), (Test-Path (Join-Path $km "fltKernel.h")))
           }
 
       - name: Find WDK version
@@ -39,7 +39,7 @@ jobs:
         run: |
           $inc = "C:\Program Files (x86)\Windows Kits\10\Include"
           $ver = Get-ChildItem $inc -Directory |
-                 Where-Object { Test-Path (Join-Path $_.FullName "km\wdf.h") } |
+                 Where-Object { Test-Path (Join-Path $_.FullName "km\fltKernel.h") } |
                  Sort-Object Name -Descending |
                  Select-Object -First 1 -ExpandProperty Name
           if (-not $ver) { throw "WDK not found!" }
