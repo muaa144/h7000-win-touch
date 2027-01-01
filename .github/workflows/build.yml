@@ -1,0 +1,86 @@
+name: build-h7000ft
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+
+      - name: Find WDK version
+        id: wdk
+        shell: pwsh
+        run: |
+          $inc = "C:\Program Files (x86)\Windows Kits\10\Include"
+          $ver = Get-ChildItem $inc -Directory |
+                 Where-Object { Test-Path (Join-Path $_.FullName "km\wdf.h") } |
+                 Sort-Object Name -Descending |
+                 Select-Object -First 1 -ExpandProperty Name
+          if (-not $ver) { throw "WDK not found!" }
+          Write-Host "Using WDK $ver"
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Build driver (Release ARM64)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.wdk.outputs.version }}"
+          msbuild driver\kmdf\vhidmini.vcxproj `
+            /p:Configuration=Release `
+            /p:Platform=ARM64 `
+            /p:TargetPlatformVersion=$ver `
+            /p:WindowsTargetPlatformVersion=$ver `
+            /p:TreatWarningAsError=false `
+            /p:SpectreMitigation=false `
+            /p:Driver_SpectreMitigation=false `
+            /m
+
+      - name: Stage package
+        shell: pwsh
+        run: |
+          $sysList = @(Get-ChildItem -Recurse -Filter h7000ft.sys | Where-Object { $_.Length -gt 2048 })
+          $sysList | ForEach-Object { Write-Host $_.FullName $_.Length }
+          if ($sysList.Count -eq 0) { throw "h7000ft.sys not built" }
+          $sys = $sysList | Sort-Object Length -Descending | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          Copy-Item $sys.FullName pkg\h7000ft.sys
+          Copy-Item h7000ft.inf pkg\h7000ft.inf
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          $inf2cat = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x86\inf2cat.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool not found" }
+          if (-not $inf2cat) { throw "inf2cat not found" }
+          "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
+          "INF2CAT=$($inf2cat.FullName)" >> $env:GITHUB_ENV
+
+      - name: Create test certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=H7000TouchTest" -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable -KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256
+          $pwd = ConvertTo-SecureString -String "h7000touch" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath cert.pfx -Password $pwd | Out-Null
+          Export-Certificate -Cert $cert -FilePath h7000ft.cer | Out-Null
+          Copy-Item h7000ft.cer pkg\h7000ft.cer
+
+      - name: Sign driver and create catalog
+        shell: pwsh
+        run: |
+          & $env:SIGNTOOL sign /f cert.pfx /p h7000touch /fd SHA256 /v pkg\h7000ft.sys | Out-Host
+          & $env:INF2CAT /driver:pkg /os:10_ARM64 /verbose | Out-Host
+          if (!(Test-Path pkg\h7000ft.cat)) { throw "inf2cat did not produce h7000ft.cat" }
+          & $env:SIGNTOOL sign /f cert.pfx /p h7000touch /fd SHA256 /v pkg\h7000ft.cat | Out-Host
+          Get-ChildItem pkg | Format-Table Name,Length
+          & $env:SIGNTOOL verify /pa pkg\h7000ft.sys | Out-Host
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: h7000ft-driver
+          path: pkg/*
