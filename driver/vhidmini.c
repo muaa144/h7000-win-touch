@@ -2157,16 +2157,16 @@ FtsInit(
     UINT8   idL = 0;
     UINT8   cmd[3] = { 0xEB, 0xAA, 0x09 };
     UINT8   power = 0x00; /* active mode */
-    UINT32  try;
+    UINT32  attempt;
 
-    for (try = 0; try < 5; try++)
+    for (attempt = 0; attempt < 5; attempt++)
     {
         FtsRead(pDevice, FT_REG_CHIP_ID, &idH, 1);
         FtsRead(pDevice, FT_REG_CHIP_ID2, &idL, 1);
         if ((idH == 0x81 && idL == 0x54) || (idH == 0x10 && idL == 0x82))
             break;
 
-        if (try == 1)
+        if (attempt == 1)
         {
             /* Chip still in HID-I2C mode: send the FocalTech hid2std command. */
             SpbDeviceWrite(pDevice, cmd, sizeof(cmd));
