@@ -16,6 +16,23 @@ jobs:
         with:
           msbuild-architecture: x64
 
+      - name: Install Windows Driver Kit 10.0.26100
+        shell: pwsh
+        run: |
+          $wdkUrl = "https://go.microsoft.com/fwlink/?linkid=2272234"
+          $wdkInstaller = "$env:TEMP\wdksetup.exe"
+          Write-Host "Downloading WDK..."
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -Uri $wdkUrl -OutFile $wdkInstaller -UseBasicParsing
+          Write-Host "Installing WDK..."
+          $p = Start-Process -FilePath $wdkInstaller -ArgumentList "/quiet", "/norestart", "/features", "+" -Wait -PassThru -NoNewWindow
+          Write-Host "WDK installer exit code: $($p.ExitCode)"
+          $inc = "C:\Program Files (x86)\Windows Kits\10\Include"
+          Get-ChildItem $inc -Directory | ForEach-Object {
+            $km = Join-Path $_.FullName "km"
+            Write-Host ("{0} km={1} wdf.h={2}" -f $_.Name, (Test-Path $km), (Test-Path (Join-Path $km "wdf.h")))
+          }
+
       - name: Find WDK version
         id: wdk
         shell: pwsh
