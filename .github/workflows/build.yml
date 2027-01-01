@@ -90,7 +90,7 @@ jobs:
         shell: pwsh
         run: |
           & $env:SIGNTOOL sign /f cert.pfx /p h7000touch /fd SHA256 /v pkg\h7000ft.sys | Out-Host
-          & $env:INF2CAT /driver:pkg /os:10_ARM64 /verbose | Out-Host
+          & $env:INF2CAT /driver:pkg /os:10_VB_ARM64 /verbose | Out-Host
           if (!(Test-Path pkg\h7000ft.cat)) { throw "inf2cat did not produce h7000ft.cat" }
           & $env:SIGNTOOL sign /f cert.pfx /p h7000touch /fd SHA256 /v pkg\h7000ft.cat | Out-Host
           Get-ChildItem pkg | Format-Table Name,Length
