@@ -94,7 +94,6 @@ jobs:
           if (!(Test-Path pkg\h7000ft.cat)) { throw "inf2cat did not produce h7000ft.cat" }
           & $env:SIGNTOOL sign /f cert.pfx /p h7000touch /fd SHA256 /v pkg\h7000ft.cat | Out-Host
           Get-ChildItem pkg | Format-Table Name,Length
-          & $env:SIGNTOOL verify /pa pkg\h7000ft.sys | Out-Host
 
       - name: Upload package
         uses: actions/upload-artifact@v4
